@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <climits>
 #include <tuple>
 
 #include <gtest/gtest.h>
@@ -112,6 +113,8 @@ struct JobTest: public testing::Test {
     EnvideoChannel *chan       = nullptr;
     EnvideoMap     *cmdbuf_map = nullptr;
     EnvideoCmdbuf  *cmdbuf     = nullptr;
+
+    std::uint64_t timeout = 5e6;
 };
 
 TEST_F(JobTest, Basic) {
@@ -121,7 +124,7 @@ TEST_F(JobTest, Basic) {
 
     EnvideoFence fence;
     EXPECT_EQ(envideo_channel_submit(chan, cmdbuf, &fence), 0);
-    EXPECT_EQ(envideo_fence_wait(dev, fence, 5e6), 0);
+    EXPECT_EQ(envideo_fence_wait(dev, fence, this->timeout), 0);
 
     EXPECT_NE(envideo_channel_submit(nullptr, cmdbuf,  &fence),  0);
     EXPECT_NE(envideo_channel_submit(chan,    nullptr, &fence),  0);
@@ -139,7 +142,7 @@ TEST_F(JobTest, Event) {
 
     EnvideoFence fence;
     EXPECT_EQ(envideo_channel_submit(chan, cmdbuf, &fence), 0);
-    EXPECT_EQ(envideo_fence_wait(dev, fence, 5e6), 0);
+    EXPECT_EQ(envideo_fence_wait(dev, fence, this->timeout), 0);
 }
 
 TEST_F(JobTest, Wrap) {
@@ -151,6 +154,30 @@ TEST_F(JobTest, Wrap) {
 
         EnvideoFence fence;
         EXPECT_EQ(envideo_channel_submit(chan, cmdbuf, &fence), 0);
-        EXPECT_EQ(envideo_fence_wait(dev, fence, 5e6), 0);
+        EXPECT_EQ(envideo_fence_wait(dev, fence, this->timeout), 0);
     }
 }
+
+struct TimeoutTest: public JobTest, testing::WithParamInterface<std::uint64_t> {
+    TimeoutTest() {
+        this->timeout = GetParam();
+    }
+};
+
+TEST_P(TimeoutTest, Timeout) {
+    EXPECT_EQ(envideo_cmdbuf_begin(cmdbuf, EnvideoEngine_Host), 0);
+    EXPECT_EQ(envideo_cmdbuf_push_value(cmdbuf, NVC76F_NOP, 0), 0);
+    EXPECT_EQ(envideo_cmdbuf_end(cmdbuf), 0);
+
+    EnvideoFence fence;
+    EXPECT_EQ(envideo_channel_submit(chan, cmdbuf, &fence), 0);
+    EXPECT_EQ(envideo_fence_wait(dev, fence, this->timeout), 0);
+}
+
+INSTANTIATE_TEST_SUITE_P(AllTimeouts, TimeoutTest,
+    ::testing::ValuesIn({UINT64_C(5000000), UINT64_MAX, UINT64_MAX - 1,
+                         static_cast<std::uint64_t>(INT64_MAX),
+                         static_cast<std::uint64_t>(INT64_MAX) + 1,
+                         static_cast<std::uint64_t>(INT64_MAX) / 1000 + 1,
+                         static_cast<std::uint64_t>(INT_MAX) * 1000 + 1000})
+);

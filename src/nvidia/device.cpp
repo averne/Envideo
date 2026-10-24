@@ -24,6 +24,7 @@
 
 #include <fcntl.h>
 #include <poll.h>
+#include <time.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
@@ -542,6 +543,8 @@ bool Device::poll_internal(envid::Fence fence) const {
 }
 
 int Device::wait(envid::Fence fence, std::uint64_t timeout_us) {
+    auto start = std::chrono::steady_clock::now();
+
     auto idx = (fence_id(fence) >> 1) + 1;
     if (!this->check_channel_idx(idx))
         return ENVIDEO_RC_SYSTEM(EINVAL);
@@ -551,17 +554,23 @@ int Device::wait(envid::Fence fence, std::uint64_t timeout_us) {
         .events = POLLIN | POLLPRI,
     };
 
-    auto timeout = std::chrono::steady_clock::now() + std::chrono::microseconds(timeout_us);
     while (true) {
         if (this->poll_internal(fence))
             break;
 
-        auto now = std::chrono::steady_clock::now();
-        if (now >= timeout)
-            return ENVIDEO_RC_SYSTEM(ETIMEDOUT);
+        struct timespec timeout = {};
+        if (timeout_us != UINT64_MAX) {
+            auto elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - start).count();
+            if (static_cast<std::uint64_t>(elapsed_us) >= timeout_us)
+                return ENVIDEO_RC_SYSTEM(ETIMEDOUT);
 
-        auto poll_timeout = std::chrono::duration_cast<std::chrono::milliseconds>(timeout - now);
-        auto rc = ::poll(&p, 1, static_cast<int>(poll_timeout.count()));
+            auto remaining_us = timeout_us - elapsed_us;
+            timeout.tv_sec  = remaining_us / 1'000'000;
+            timeout.tv_nsec = (remaining_us % 1'000'000) * 1000;
+        }
+
+        auto rc = ::ppoll(&p, 1, (timeout_us == UINT64_MAX) ? nullptr : &timeout, nullptr);
         if (rc < 0) {
             if (errno == EINTR)
                 continue;
