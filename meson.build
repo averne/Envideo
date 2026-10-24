@@ -65,6 +65,7 @@ if get_option('nvidia').enabled()
         'src/nvidia/open-gpu-kernel-modules/src/nvidia/inc/libraries',
         'src/nvidia/open-gpu-kernel-modules/src/nvidia/generated',
         'src/nvidia/open-gpu-kernel-modules/src/nvidia/arch/nvalloc/unix/include',
+        'src/nvidia/open-gpu-kernel-modules/src/common/sdk/nvidia/inc/alloc',
         'src/nvidia/open-gpu-kernel-modules/kernel-open/common/inc',
     )
 endif

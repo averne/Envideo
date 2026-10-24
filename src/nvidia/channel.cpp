@@ -26,6 +26,7 @@
 #include <nv-ioctl-numbers.h>
 #include <nvos.h>
 #include <nvtypes.h>
+#include <alloc_channel.h>
 
 #include <class/cl0005.h>
 #include <class/cl2080.h>
